@@ -145,6 +145,9 @@ This applies only to compounds that are not in BÍN. Compounds that are in BÍN,
 such as *bókahilla*, are returned as BÍN entries with their own `bin_id` and
 without hyphens, even when the data file leaves out their word forms and the
 algorithm restores them (see [Compact build](#compact-build)).
+The entries that the `add_legur` and `add_negation` options generate (see
+the [`Bin()` constructor](#bin-constructor)) also have a `bin_id` of zero:
+a `bin_id` other than zero always belongs to an entry that is in BÍN.
 Note that the compounding algorithm will occasionally recognize nonexistent
 words, for instance spelling errors, as compounds.
 
@@ -736,6 +739,33 @@ This will output:
 The function returns `List[Ksnid]`, i.e. a list of `Ksnid` instances that
 match the grammatical features requested in `to_inflection`. If no such
 instances exist, an empty list is returned.
+
+A word that is in BÍN is not resolved as a compound, so a form that its
+entry lacks does not come from the last part of the word. *Hundslappadrífa*
+is in BÍN in the singular only, and asking for its plural returns an empty
+list, although the unknown word form *hundslappadrífur* is resolved as the
+compound *hundslappa-drífa*:
+
+```python
+>>> b.lookup_variants("hundslappadrífa", "kvk", ("NF", "FT"))
+[]
+>>> [k.bmynd for k in b.lookup_variants("hundslappadrífur", "kvk", ("ÞGF", "FT"))]
+['hundslappa-drífum', 'hundslappa-drífunum']
+```
+
+The `add_legur` and `add_negation` options still apply to such a word.
+*Stofnanlegur* is in BÍN in the positive degree only, and *óræktaður* as
+well; their other degrees come from the paradigm of adjectives in *-legur*
+and from *ræktaður*, respectively. These generated entries have a `bin_id`
+of zero, so they are not returned if a `bin_id` is given, and a `lemma`
+that is given must be their own (`óræktaður`, not `ræktaður`):
+
+```python
+>>> [(k.bmynd, k.bin_id) for k in b.lookup_variants("stofnanlegur", "lo", ("MST", "KK", "NFET"))]
+[('stofnanlegri', 0)]
+>>> [(k.bmynd, k.bin_id) for k in b.lookup_variants("óræktaður", "lo", ("MST", "KK", "NFET"))]
+[('óræktaðri', 0)]
+```
 
 ## `lookup_lemmas()` function
 

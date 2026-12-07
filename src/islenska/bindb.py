@@ -66,7 +66,9 @@ from .basics import (
     Ksnid,
     GenerationalCache,
     BinEntryTuple,
+    ALL_GENDERS,
     make_bin_entry,
+    mark_to_set,
 )
 from .settings import (
     Settings,
@@ -98,6 +100,8 @@ BinFilterFunc = EntryFilterFunc[BinEntry]
 BinEntryList = List[BinEntry]
 BinEntryIterable = Iterable[BinEntry]
 KsnidList = List[Ksnid]
+# A form from the '-legur' adjective template: (lemma, ofl, bmynd, mark)
+_LegurForm = Tuple[str, str, str, str]
 KsnidIterable = Iterable[Ksnid]
 
 
@@ -479,6 +483,32 @@ class Bin:
             m, prefix, ctor, insert_hyphen=insert_hyphen
         )
 
+    @staticmethod
+    def _legur_forms(lower_w: str) -> List[_LegurForm]:
+        """If the word ends like a form of an adjective in '-legur', return
+        the paradigm that the adjective template gives it, as (lemma, ofl,
+        bmynd, mark) tuples in template order: the forms of the adjective,
+        and the word itself as an adverb if it ends in '-lega'. The forms
+        that equal the word are its own readings."""
+        llw = len(lower_w)
+        endings = AdjectiveTemplate.ENDINGS
+        prefix = next(
+            (
+                lower_w[0 : llw - len(aend)]
+                for aend, _ in endings
+                if lower_w.endswith(aend) and llw > len(aend)
+            ),
+            None,
+        )
+        if prefix is None:
+            return []
+        stofn = prefix + "legur"
+        forms = [(stofn, "lo", prefix + aend, mark) for aend, mark in endings]
+        if lower_w.endswith("lega") and llw > 4:
+            # For words ending with "lega", add a possible adverb meaning
+            forms.append((lower_w, "ao", lower_w, "OBEYGJANLEGT"))
+        return forms
+
     def _lookup(
         self,
         w: str,
@@ -488,12 +518,22 @@ class Bin:
         ctor: EntryCtor[_T],
         *,
         insert_hyphen: bool = True,
+        compounds: bool = True,
+        legur_func: Optional[Callable[[str, List[_LegurForm]], List[_T]]] = None,
+        negation_func: Optional[Callable[[str], List[_T]]] = None,
     ) -> ResultTuple[_T]:
         """Lookup a simple or compound word in the database and
         return its meaning(s). This function checks for abbreviations,
         upper/lower case variations, etc. The insert_hyphen flag controls
         whether compound-component boundaries found by the compounding
-        algorithm are marked with a hyphen (see _compound_meanings())."""
+        algorithm are marked with a hyphen (see _compound_meanings()).
+        If compounds is False, a word that lookup_func does not find is not
+        resolved as a compound. The legur_func, if given, replaces the
+        entries that a word ending in '-legur', '-leg' etc. gets from the
+        adjective template: it is called with the lowercase word and the
+        paradigm from _legur_forms(). The negation_func, if given, is used
+        instead of lookup_func to look up the adjective that a word with
+        the prefix 'ó' negates."""
 
         # Start with a straightforward, cached lookup of the word as-is
         lower_w = w
@@ -561,20 +601,18 @@ class Bin:
         if not m and self._add_legur and _ADJECTIVE_TEST in lower_w:
             # Not found: Check whether this might be an adjective
             # ending in 'legur'/'leg'/'legt'/'legir'/'legar' etc.
-            llw = len(lower_w)
-            m = []
-            for aend, mark in AdjectiveTemplate.ENDINGS:
-                if lower_w.endswith(aend) and llw > len(aend):
-                    prefix = lower_w[0 : llw - len(aend)]
-                    # Construct an adjective descriptor
-                    m.append(
-                        ctor(prefix + "legur", 0, "lo", "alm", lower_w, mark, None)
-                    )
-            if lower_w.endswith("lega") and llw > 4:
-                # For words ending with "lega", add a possible adverb meaning
-                m.append(ctor(lower_w, 0, "ao", "alm", lower_w, "OBEYGJANLEGT", None))
+            forms = self._legur_forms(lower_w)
+            if forms and legur_func is not None:
+                # The template resolves the word, as it does in lookup(),
+                # so nothing else is tried if this returns no entries
+                return w, legur_func(lower_w, forms)
+            m = [
+                ctor(stofn, 0, ofl, "alm", lower_w, mark, None)
+                for stofn, ofl, bmynd, mark in forms
+                if bmynd == lower_w
+            ]
 
-        if not m and self._add_compounds:
+        if not m and compounds and self._add_compounds:
             # Still nothing: check compound words
             w, m = self._compound_meanings(
                 w, lower_w, at_sentence_start, lookup_func, ctor,
@@ -586,12 +624,14 @@ class Bin:
             # (i.e. create 'óhefðbundinn' from 'hefðbundinn')
             suffix = lower_w[1:]
             if suffix:
-                om = lookup_func(suffix)
+                om = (negation_func or lookup_func)(suffix)
                 if om:
+                    # The negated adjective is not in BÍN, so it has no
+                    # bin_id, like the other entries that are generated here
                     m = [
                         ctor(
                             "ó" + r.ord,
-                            r.bin_id,
+                            0,
                             r.ofl,
                             r.hluti,
                             "ó" + r.bmynd,
@@ -616,6 +656,9 @@ class Bin:
                 lookup_func,
                 ctor,
                 insert_hyphen=insert_hyphen,
+                compounds=compounds,
+                legur_func=legur_func,
+                negation_func=negation_func,
             )
             if m:
                 # Return the word form that was actually found
@@ -924,6 +967,7 @@ class Bin:
 
         assert self._bc is not None
         bc: BinCompressed = self._bc
+        lcat = cat.casefold()
 
         def variant_lookup(key: str, compound: bool = False) -> KsnidList:
             """Create a closure function to send into _lookup(),
@@ -940,9 +984,75 @@ class Bin:
             klist = self._filter_ksnid(mlist)
             return [k for k in klist if compound or k.birting != "S"]
 
+        def legur_variants(lower_w: str, paradigm: List[_LegurForm]) -> KsnidList:
+            """The requested variants of a word that ends like a form of an
+            adjective in '-legur', from the adjective template. As in
+            BinCompressed.lookup_variants(), the word must have a reading in
+            the requested category that passes the filters, and the variants
+            closest to the inflection of the word come first."""
+            if bin_id:
+                # The template entries have no bin_id
+                return []
+            cats = ALL_GENDERS if lcat == "no" else frozenset((lcat,))
+            forms = [
+                f
+                for f in paradigm
+                if f[1] in cats
+                and (lemma is None or f[0] == lemma)
+                and (inflection_filter is None or inflection_filter(f[3]))
+            ]
+            # The inflection of the word itself
+            w_set: Set[str] = set()
+            for _, _, bmynd, mark in forms:
+                if bmynd == lower_w:
+                    w_set.update(mark_to_set(mark))
+            if not w_set:
+                return []
+            target = mark_to_set(to_inflection)
+            target.discard("nogr")
+            results = [
+                (f, f_set)
+                for f, f_set in ((f, mark_to_set(f[3])) for f in forms)
+                if f_set.issuperset(target)
+            ]
+            results.sort(key=lambda t: len(t[1].symmetric_difference(w_set)))
+            return [
+                Ksnid.make(stofn, 0, ofl, "alm", bmynd, mark, None)
+                for (stofn, ofl, bmynd, mark), _ in results
+            ]
+
+        def negated_variants(key: str) -> KsnidList:
+            """The requested variants of the adjective that a word with the
+            prefix 'ó' negates. The lemma and bin_id that the caller asks
+            for are those of the negated adjective, which has no bin_id."""
+            if bin_id or (lemma is not None and not lemma.startswith("ó")):
+                return []
+            mlist = bc.lookup_variants(
+                key,
+                cat,
+                to_inflection,
+                None if lemma is None else lemma[1:],
+                None,
+                inflection_filter,
+            )
+            klist = self._filter_ksnid(mlist)
+            return [k for k in klist if k.birting != "S"]
+
+        # A word that is in BÍN is not resolved as a compound: if its own
+        # entries lack the requested form, it does not come from the last
+        # part of the word. Without this, the plural of the singular-only
+        # 'hundslappadrífa' would come from the compound 'hundslappa-drífa',
+        # because the compounder passes over a whole word that is a
+        # defective noun (Dict::compound_split()). The '-legur' template and
+        # the negation of adjectives still apply, if enabled.
+        lower_w = w.lower()
+        in_bin = self.contains(w) or (lower_w != w and self.contains(lower_w))
         _, m = self._lookup(
             w, False, False, variant_lookup, Ksnid.make,
             insert_hyphen=self._add_compound_hyphens,
+            compounds=not in_bin,
+            legur_func=legur_variants,
+            negation_func=negated_variants,
         )
         return m
 

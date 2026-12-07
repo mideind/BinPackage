@@ -30,7 +30,7 @@
 
 """
 
-from typing import Optional, Callable, List, Tuple
+from typing import Any, Optional, Callable, List, Tuple
 
 from islenska import Bin, BinEntry, BinFilterFunc, Orð
 from islenska.basics import MEANING_MAX, UINT32, mark_to_set
@@ -1314,6 +1314,160 @@ def test_variants() -> None:
     )
 
 
+def test_variants_of_words_in_bin() -> None:
+    """A word that is in BÍN is not resolved as a compound: a form that its
+    entry lacks does not come from the last part of the word"""
+    for b in (Bin(), GreynirBin()):
+        # 'hundslappadrífa' is in BÍN in the singular only. The compounder
+        # resolves the unknown word form 'hundslappadrífur', but that does
+        # not give the BÍN entry a plural.
+        assert b.lookup_id(145887)
+        assert all("ET" in k.mark for k in b.lookup_id(145887))
+        for case in ("NF", "ÞF", "ÞGF", "EF"):
+            assert b.lookup_variants("hundslappadrífa", "kvk", (case, "FT")) == []
+            assert b.lookup_variants("hundslappadrífu", "no", (case, "FT")) == []
+        m = b.lookup_variants("hundslappadrífa", "kvk", ("ÞGF", "ET"))
+        assert [(k.bin_id, k.bmynd) for k in m] == [
+            (145887, "hundslappadrífu"),
+            (145887, "hundslappadrífunni"),
+        ]
+        # Capitalized, as at the start of a sentence
+        assert b.lookup_variants("Hundslappadrífa", "kvk", ("NF", "FT")) == []
+        # No verb forms from the verb 'drífa', the last part of the compound
+        assert b.lookup_variants("hundslappadrífa", "so", ("GM", "NH")) == []
+        # 'staðamál' is in BÍN in the plural only
+        assert b.lookup_variants("staðamál", "hk", ("NF", "ET")) == []
+        assert b.lookup_variants("staðamál", "hk", ("ÞGF", "FT"))
+        # A word form that is not in BÍN still gets the forms of the compound
+        m = b.lookup_variants("hundslappadrífur", "kvk", ("ÞGF", "FT", "nogr"))
+        assert [(k.bin_id, k.bmynd) for k in m] == [(0, "hundslappa-drífum")]
+        # 'tölvutengdur' is in BÍN in the positive degree only
+        assert b.lookup_variants("tölvutengdur", "lo", ("FSB", "KVK", "NFET"))
+        assert b.lookup_variants("tölvutengdur", "lo", ("MST", "KK", "NFET")) == []
+    # 'vélarmur' is in the Greynir vocabulary, which plain Bin does not see
+    m = Bin().lookup_variants("vélarmur", "kk", ("ÞGF", "FT", "nogr"))
+    assert [(k.bin_id, k.bmynd) for k in m] == [(0, "vél-örmum")]
+
+
+def test_variants_legur_and_negation() -> None:
+    """The '-legur' template and the negation of adjectives give the
+    requested variants, in the requested category, also for a word that is
+    in BÍN without the requested form"""
+
+    def variants(b: Bin, *args: Any, **kwargs: Any) -> List[Tuple[str, int, str, str]]:
+        return [
+            (k.ord, k.bin_id, k.bmynd, k.mark)
+            for k in b.lookup_variants(*args, **kwargs)
+        ]
+
+    for b in (Bin(), GreynirBin()):
+        # An adjective that is not in BÍN: the forms come from the template
+        assert "sólarolíulegur" not in b
+        assert variants(b, "sólarolíulegur", "lo", ("EVB", "HK", "NF", "FT")) == [
+            ("sólarolíulegur", 0, "sólarolíulegustu", "EVB-HK-NFFT")
+        ]
+        assert variants(b, "Sólarolíulegt", "lo", ("MST", "KK", "NFET")) == [
+            ("sólarolíulegur", 0, "sólarolíulegri", "MST-KK-NFET")
+        ]
+        m = variants(b, "sólarolíulegt", "lo", "MST")
+        assert len(m) == 24 and all(k[3].startswith("MST-") for k in m)
+        # The variants closest to the inflection of the word come first
+        assert m[0] == ("sólarolíulegur", 0, "sólarolíulegra", "MST-HK-NFET")
+        not_masculine: Callable[[str], bool] = lambda mark: "KK" not in mark
+        m = variants(b, "sólarolíulegt", "lo", "ESB", inflection_filter=not_masculine)
+        assert len(m) == 16 and all("-KK-" not in k[3] for k in m)
+        assert variants(b, "sólarolíulegur", "lo", "MST", lemma="sólarolíulegur")
+        assert variants(b, "sólarolíulegur", "lo", "MST", lemma="sólarolía") == []
+        # Only in the requested category
+        assert variants(b, "sólarolíulegur", "so", ("GM", "NH")) == []
+        assert variants(b, "sólarolíulegur", "no", "NF") == []
+        # A word in '-lega' is an adjective form or an adverb without degrees
+        assert variants(b, "sólarolíulega", "lo", ("FSB", "KK", "NFET")) == [
+            ("sólarolíulegur", 0, "sólarolíulegur", "FSB-KK-NFET")
+        ]
+        assert variants(b, "sólarolíulega", "ao", "EST") == []
+        # 'stofnanlegur' is in BÍN in the positive degree only: the positive
+        # forms come from its entry, the other degrees from the template
+        assert "stofnanlegur" in b
+        assert all(k.mark[0] == "F" for k in b.lookup_id(510523))
+        assert variants(b, "stofnanlegur", "lo", ("FSB", "KVK", "NFET")) == [
+            ("stofnanlegur", 510523, "stofnanleg", "FSB-KVK-NFET")
+        ]
+        assert variants(b, "stofnanlegur", "lo", ("MST", "KK", "NFET")) == [
+            ("stofnanlegur", 0, "stofnanlegri", "MST-KK-NFET")
+        ]
+        assert variants(b, "stofnanlegur", "lo", ("ESB", "KVK", "NFET")) == [
+            ("stofnanlegur", 0, "stofnanlegust", "ESB-KVK-NFET")
+        ]
+        # The template entries have no bin_id
+        assert variants(b, "stofnanlegur", "lo", "MST", bin_id=510523) == []
+        assert variants(b, "stofnanlegur", "so", ("GM", "NH")) == []
+        # 'efnislega' is in BÍN as an adverb without degrees, and as a form
+        # of the adjective 'efnislegur'
+        assert variants(b, "efnislega", "ao", "EST") == []
+        assert variants(b, "efnislega", "lo", ("MST", "KK", "NFET")) == [
+            ("efnislegur", 390327, "efnislegri", "MST-KK-NFET")
+        ]
+        # 'óræktaður' is in BÍN in the positive degree only: the other
+        # degrees come from 'ræktaður' (391699), but the generated entries
+        # do not take its bin_id
+        assert "óræktaður" in b
+        negated = [("óræktaður", 0, "óræktaðri", "MST-KK-NFET")]
+        assert variants(b, "óræktaður", "lo", ("MST", "KK", "NFET")) == negated
+        assert variants(b, "óræktaður", "kk", ("NF", "FT")) == []
+        # The lemma and bin_id filters apply to the negated adjective
+        for bin_id in (179641, 391699):
+            assert b.lookup_variants(
+                "óræktaður", "lo", ("MST", "KK", "NFET"), bin_id=bin_id
+            ) == []
+        for lemma, expected in (("óræktaður", negated), ("ræktaður", [])):
+            m = b.lookup_variants(
+                "óræktaður", "lo", ("MST", "KK", "NFET"), lemma=lemma
+            )
+            assert [(k.ord, k.bin_id, k.bmynd, k.mark) for k in m] == expected
+        # A word form in BÍN keeps its bin_id, here in the positive degree
+        assert variants(b, "óræktaður", "lo", ("FSB", "KVK", "ÞGFET")) == [
+            ("óræktaður", 179641, "óræktaðri", "FSB-KVK-ÞGFET")
+        ]
+    b = Bin(add_legur=False)
+    assert b.lookup_variants("stofnanlegur", "lo", ("MST", "KK", "NFET")) == []
+    assert b.lookup_variants("sólarolíulegur", "lo", "MST") == []
+    b = Bin(add_negation=False)
+    assert b.lookup_variants("óræktaður", "lo", ("MST", "KK", "NFET")) == []
+
+
+def test_negation_has_no_bin_id() -> None:
+    """An adjective that the negation rule generates is not in BÍN, so its
+    entries have a bin_id of zero, not the bin_id of the adjective that it
+    negates"""
+    for b in (Bin(), GreynirBin()):
+        # 'aggressífur' (496713) is in BÍN, and it is not a compound suffix,
+        # so the compounder does not resolve 'óaggressífur'
+        assert "aggressífur" in b
+        assert "óaggressífum" not in b
+        w, m = b.lookup("óaggressífum")
+        assert w == "óaggressífum"
+        assert len(m) == 4
+        assert all(
+            (e.ord, e.bin_id, e.ofl, e.bmynd) == ("óaggressífur", 0, "lo", w)
+            for e in m
+        )
+        _, k = b.lookup_ksnid("óaggressífum")
+        assert [e.mark for e in k] == [e.mark for e in m]
+        # The other fields are those of the negated adjective
+        assert all(e.bin_id == 0 and e.malfraedi == "STAFS" for e in k)
+        k = b.lookup_variants("óaggressífum", "lo", ("MST", "KK", "NFET"))
+        assert [(e.ord, e.bin_id, e.bmynd) for e in k] == [
+            ("óaggressífur", 0, "óaggressífari")
+        ]
+    # Without the compounder, the rule also gives the words that are
+    # otherwise resolved as compounds ('ó-fíkinn')
+    b = Bin(add_compounds=False)
+    _, m = b.lookup("ófíkinn")
+    assert {(e.ord, e.bin_id, e.ofl) for e in m} == {("ófíkinn", 0, "lo")}
+    assert Bin(add_negation=False).lookup("óaggressífum")[1] == []
+
+
 def test_adverb_degree_variants() -> None:
     """Adverbs carry the degree marks FST, MST and EST"""
     b = Bin()
@@ -1565,6 +1719,14 @@ def test_readme_examples() -> None:
         return vlist[0].bmynd if vlist else ""
     assert efsta_stig("nýr", "kvk") == "nýjasta"
     assert efsta_stig("sniðugur", "hk") == "sniðugasta"
+    # A word in BÍN is not resolved as a compound; '-legur' and negation apply
+    assert b.lookup_variants("hundslappadrífa", "kvk", ("NF", "FT")) == []
+    m = b.lookup_variants("hundslappadrífur", "kvk", ("ÞGF", "FT"))
+    assert [k.bmynd for k in m] == ["hundslappa-drífum", "hundslappa-drífunum"]
+    m = b.lookup_variants("stofnanlegur", "lo", ("MST", "KK", "NFET"))
+    assert [(k.bmynd, k.bin_id) for k in m] == [("stofnanlegri", 0)]
+    m = b.lookup_variants("óræktaður", "lo", ("MST", "KK", "NFET"))
+    assert [(k.bmynd, k.bin_id) for k in m] == [("óræktaðri", 0)]
 
     # ## `lookup_lemmas()` function — three cases from the README
     final_w, m = b.lookup_lemmas("þyrla")
@@ -1817,6 +1979,9 @@ if __name__ == "__main__":
     test_casting()
     test_forms()
     test_variants()
+    test_variants_of_words_in_bin()
+    test_variants_legur_and_negation()
+    test_negation_has_no_bin_id()
     test_sorting()
     test_id()
     test_non_latin1_words()

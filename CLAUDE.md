@@ -28,6 +28,77 @@ under "Suffix list and vocabulary additions" below and in the release notes.
   `CIBW_ARCHS_MACOS: "arm64"` and `"macOS": 1` in the wheel check of
   `wheels.yml`, and fix the wheel lists in `RELEASING.md`.
 
+### Not released: `lookup_variants` and words in BÍN (2026-12-07)
+
+In the working tree, not committed. Report from Málstaður (Orð dagsins):
+`lookup_variants("hundslappadrífa", "kvk", ("NF", "FT"))` gave
+`hundslappa-drífur` (bin_id 0), although BÍN has the word in the singular
+only (145887). 1.3.2 gave `[]`; wrong since 1.4.0.
+
+- Cause: when the word's own entries lack the requested form, `_lookup`
+  goes on to the compounder. The whole word is the first split candidate,
+  which ends the search with nothing, but `Dict::compound_split()` (libbin,
+  1.4.0) passes over a candidate that is a defective noun (singular-only or
+  plural-only), the whole word included, and takes `hundslappa` + `drífa`.
+  In 1.3.2 the defective test went through the lookup function, which found
+  nothing for the whole word.
+- Fix (code only, `bindb.py`): `lookup_variants` calls `_lookup` with
+  `compounds=False` when `contains()` is true for the word or its lowercase
+  form, as `lookup_forms` and the case lookups already kept such words from
+  the compounder. libbin is unchanged; `compound_split` still passes over a
+  defective whole word.
+- 1.3.2 was not consistent either: it gave `[]` only when the whole word
+  was in `suffixes.txt`, and compounded every other word in BÍN (most
+  proper names: *Tófuson* got `Tófu-sonunum`, *Miðfjarðará* a plural). The
+  rule is now the same for every word in BÍN, so it goes further than 1.3.2.
+- `add_legur` and `add_negation` still apply to a word in BÍN (villi,
+  2026-12-07): they generate from an existing paradigm, and the result must
+  have the requested category and inflection. Negation did that already
+  (*óræktaður*, in BÍN without degrees, gets `óræktaðri` from *ræktaður*).
+  The `-legur` template did not: in
+  `lookup_variants` it returned the readings of the input form, whatever
+  `cat` and `to_inflection` were (*efnislega*, `ao`, `EST` gave adjective
+  entries), in every version. Now `legur_variants` returns the template
+  forms that match the request (`Bin._legur_forms` holds the paradigm, 120
+  adjective forms and the adverb in *-lega*), bin_id 0, for words in BÍN and
+  others alike: *stofnanlegur*, in BÍN without degrees, gets
+  `stofnanlegri`. A word that the template resolves is not tried as a
+  compound afterwards, as in `lookup`. `lookup` itself is unchanged.
+- Entries from the negation rule have bin_id 0 (villi, 2026-12-07: no
+  bin_id is claimed for a word form that is not in BÍN). They used to carry
+  the bin_id of the adjective without *ó-* (`óræktaðri` under 391699,
+  *ræktaður*). This is in `_lookup`, so `lookup` and `lookup_ksnid` change
+  too, but only for the words that the compounder does not resolve first
+  (it gives `ó-fíkinn`, bin_id 0, as before): 4 % of made-up *ó-* adjectives
+  with default options (*óaggressífur*; the last part is not a suffix
+  form), 83 % of capitalised ones, 85 % with `add_compounds=False`. The other Ksnid fields are still
+  copied from the adjective without *ó-*, `millivisun` included. In
+  `lookup_variants`, `lemma` and `bin_id` now apply to the generated
+  entry (`negated_variants`): a `bin_id` gives `[]`, and the lemma to pass
+  is `óræktaður`, where it used to be `ræktaður`.
+- Measured on a 10 % sample of BÍN's lemmas and forms (331 k queries, `Bin`
+  and `GreynirBin`) against 2.2.0: 39,016 results changed. Compounder
+  results that became `[]`: 29,460 for nouns, 3,230 for adjectives, 1,210
+  for verbs; 108 adjectives in *ó-* went from the compounder (`ó-trúaður`)
+  to the negation rule (`ótrúaður`); `-legur` results: 2,866 became template
+  forms that match the request, 2,142 became `[]` (asked for as adverbs
+  with a degree or as verbs). 24 % of the noun lemmas had been given a
+  singular or a plural that BÍN lacks. Against 1.3.2 (first version of the
+  fix): no query left where the result is generated and 1.3.2 gave `[]`.
+  On 158 k made-up words (not in BÍN): compounds unchanged, `-legur` words
+  as above. The bin_id change, measured apart: 270 of the 331 k results
+  differ, by the bin_id alone; on 5,765 made-up *ó-* adjectives, eight
+  methods and three instances (`Bin`, `Bin(add_compounds=False)`,
+  `GreynirBin`), nothing but the bin_id differs from 2.2.0 outside
+  `lookup_variants`, and the case lookups, `lookup_forms` and casts do not
+  change (they do not use the negation rule).
+- Tests: `test_variants_of_words_in_bin`,
+  `test_variants_legur_and_negation` and `test_negation_has_no_bin_id`
+  (`test/test_bin.py`); README, under "Word compounding algorithm" and
+  `lookup_variants()`.
+- The report's second point, the order of `lookup("gums")`, is the
+  canonical order of 2.0.0 (#30), documented in the README under `lookup()`.
+
 ### 2.1.0 (released 2026-10-15)
 
 **islenska 2.1.0 was released on 2026-10-15** (tag `2.1.0`, GitHub release

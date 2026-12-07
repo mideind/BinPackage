@@ -87,13 +87,18 @@ jobs:
           name: islenska-data-wheel
           path: dist-data/
 
-      - name: Install cibuildwheel
-        run: python -m pip install --upgrade pipx
+      # Each cibuildwheel is installed with pip in its own step, not run
+      # with pipx: pipx 1.19.3 refuses to make a virtual environment under
+      # the world-writable /opt/pipx of the GitHub runners ("Cannot write
+      # the shared pip path"), which stopped the first 2.3.0 release run.
 
       # cibuildwheel 4.3 builds PyPy 3.11 as PyPy 8.0 (ABI pp80) and adds
       # PyPy 3.12 (pp80 too)
       - name: Build wheels (CPython abi3 and free-threaded, PyPy 8.0)
-        run: pipx run --spec cibuildwheel==4.3.1 cibuildwheel --output-dir wheelhouse
+        shell: bash
+        run: |
+          python -m pip install cibuildwheel==4.3.1
+          python -m cibuildwheel --output-dir wheelhouse
         env:
           CIBW_BUILD: cp310-* cp314t-* cp315t-* pp311-* pp312-*
 
@@ -101,7 +106,10 @@ jobs:
       # the newest islenska even if it has to build it from source, so
       # keep these wheels for the users of PyPy 7.3.
       - name: Build wheels (PyPy 7.3)
-        run: pipx run --spec cibuildwheel==4.2.1 cibuildwheel --output-dir wheelhouse
+        shell: bash
+        run: |
+          python -m pip install cibuildwheel==4.2.1
+          python -m cibuildwheel --output-dir wheelhouse
         env:
           CIBW_BUILD: pp311-*
 

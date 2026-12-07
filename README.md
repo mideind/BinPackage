@@ -320,8 +320,8 @@ constructor call:
 
 | Flag              | Default | Description                                    |
 |-------------------|---------|------------------------------------------------|
-| `add_negation`    | `True`    | For adjectives, find forms with the prefix `ó` even if only the non-prefixed version is present in BÍN. Example: find `ófíkinn` because `fíkinn` is in BÍN. |
-| `add_legur`       | `True`    | For adjectives, find all forms with an "adjective-like" suffix, i.e. `-legur`, `-leg`, etc. even if they are not present in BÍN. Example: `sólarolíulegt`. |
+| `add_negation`    | `True`    | For adjectives, find forms with the prefix `ó` even if only the non-prefixed version is present in BÍN. Example: find `ófíkinn` because `fíkinn` is in BÍN. The entries found in this way have a `bin_id` of zero. |
+| `add_legur`       | `True`    | For adjectives, find all forms with an "adjective-like" suffix, i.e. `-legur`, `-leg`, etc. even if they are not present in BÍN. Example: `sólarolíulegt`. The entries found in this way have a `bin_id` of zero. |
 | `add_compounds`   | `True`    | Find compound words that can be derived from BinPackage's collection of allowed prefixes and suffixes. The algorithm finds the compound word with the fewest components and the longest suffix. Example: `síamskattar-kjóll`. |
 | `add_compound_hyphens` | `True` | Mark the component boundaries that the compounding algorithm discovers with a hyphen in the `ord` and `bmynd` fields (`síamskattar-kjóll`). Set to `False` to get the bare, concatenated form instead (`síamskattarkjóll`). This affects only the synthetic boundaries found by the algorithm; hyphens that are part of the queried word, or that occur in BÍN itself (e.g. `Vestur-Þýskaland`), are always preserved. |
 | `replace_z`       | `True`    | Find words containing `tzt` and `z` by replacing these strings by `st` and `s`, respectively. Example: `veitzt` -> `veist`. |

@@ -2,9 +2,13 @@
 
 This file provides guidance to AI coding agents when working with code in this repository.
 
-## Status (2026-11-28)
+## Status (2026-12-07)
 
-islenska 2.2.0 and islenska-data 5.0.1 were released on 2026-11-28 (PR #42:
+islenska 2.3.0 was released on 2026-12-07 (PR #43: `lookup_variants` does
+not resolve a word that is in BÍN as a compound, the `-legur` template
+returns the requested forms, and entries that the `add_negation` option
+generates have a bin_id of zero). It uses islenska-data 5.0.x, as 2.2.0
+does. islenska 2.2.0 and islenska-data 5.0.1 were released on 2026-11-28 (PR #42:
 case casting of compounds and comparatives, `contains()` and the case
 lookups in line with `lookup()`, more compound suffixes and vocabulary).
 islenska 2.1.0 was released on 2026-10-15 (PR #39: free-threaded CPython

@@ -3,34 +3,32 @@
 Guidance for Claude Code in this repository. `AGENTS.md` holds the full project
 overview and architecture notes; the day-to-day essentials are below.
 
-## Status (2026-11-28): 2.2.0 and islenska-data 5.0.1 released
+## Status (2026-12-07): 2.3.0 released
 
-**islenska 2.2.0 and islenska-data 5.0.1 were released on 2026-11-28** (tags
-`2.2.0` and `data-5.0.1`, GitHub release 2.2.0; PR #42). PyPI holds 30
-islenska wheels plus the sdist, and the data wheel (30 MB). What changed is
-under "Suffix list and vocabulary additions" below and in the release notes.
+**islenska 2.3.0 was released on 2026-12-07** (tag `2.3.0`, GitHub release
+2.3.0; PR #43). PyPI holds 30 islenska wheels plus the sdist. The data are
+unchanged: 2.3.0 uses islenska-data 5.0.x, and 5.0.1 is the current one.
+What changed is under "2.3.0: `lookup_variants` and words in BÍN" below and
+in the release notes.
 
-- It is 2.2.0 and not 2.1.1 because `contains()` and several cast results
-  changed (villi's call).
-- islenska went first, then the data: 2.2.0 works with the 5.0.0 data, but
-  the 5.0.1 data with 2.1.0 or older make `cast_to_*` return adjective forms
-  for compounds ending in `armur`, `stöð` and `lengd`. Existing
-  installations get 5.0.1 with `pip install -U islenska-data`.
-- No dry run was made. The first release run failed at once because GitHub
-  had retired `macos-14`; nothing was published, the runner was changed to
-  `macos-15` and the tag moved. A release run that fails publishes nothing,
-  so it serves as its own dry run.
-- Verified from PyPI in fresh venvs (CPython 3.14): 2.2.0 with 5.0.0, the
-  same after `-U islenska-data`, and a fresh `pip install islenska`, which
-  gets 2.2.0 and 5.0.1.
-- Open: villi suggested dropping the macOS x86_64 wheels (2026-11-28). Not
-  done: pip would then build from source on Intel Macs. To do it, set
-  `CIBW_ARCHS_MACOS: "arm64"` and `"macOS": 1` in the wheel check of
-  `wheels.yml`, and fix the wheel lists in `RELEASING.md`.
+- It is 2.3.0 and not 2.2.1 because results of `lookup` and
+  `lookup_variants` changed (villi's call).
+- The first release run failed at once, before anything was built: the
+  workflow installed the newest pipx, and pipx 1.19.3 (2026-12) refuses to
+  make a virtual environment under the world-writable `/opt/pipx` of the
+  GitHub runners ("Cannot write the shared pip path"). `wheels.yml` now
+  installs each cibuildwheel with pip (`python -m pip install
+  cibuildwheel==4.3.1`, then `python -m cibuildwheel`) and does not use
+  pipx; the tag was moved to that commit. GreynirEngine pins
+  `pipx==1.19.2` instead (its `a1e2e9b`). Icegrams' `wheels.yml` still
+  installs the newest pipx (2026-12-07) and will fail in the same way.
+- Verified from PyPI in a fresh venv (CPython 3.14): `pip install
+  islenska==2.3.0` gets islenska-data 5.0.1, and the examples of the
+  release notes give the new results.
 
-### Not released: `lookup_variants` and words in BÍN (2026-12-07)
+### 2.3.0: `lookup_variants` and words in BÍN (2026-12-07)
 
-In the working tree, not committed. Report from Málstaður (Orð dagsins):
+PR #43, released in 2.3.0. Report from Málstaður (Orð dagsins):
 `lookup_variants("hundslappadrífa", "kvk", ("NF", "FT"))` gave
 `hundslappa-drífur` (bin_id 0), although BÍN has the word in the singular
 only (145887). 1.3.2 gave `[]`; wrong since 1.4.0.
@@ -98,6 +96,31 @@ only (145887). 1.3.2 gave `[]`; wrong since 1.4.0.
   `lookup_variants()`.
 - The report's second point, the order of `lookup("gums")`, is the
   canonical order of 2.0.0 (#30), documented in the README under `lookup()`.
+
+### 2.2.0 and islenska-data 5.0.1 (released 2026-11-28)
+
+**islenska 2.2.0 and islenska-data 5.0.1 were released on 2026-11-28** (tags
+`2.2.0` and `data-5.0.1`, GitHub release 2.2.0; PR #42). PyPI holds 30
+islenska wheels plus the sdist, and the data wheel (30 MB). What changed is
+under "Suffix list and vocabulary additions" below and in the release notes.
+
+- It is 2.2.0 and not 2.1.1 because `contains()` and several cast results
+  changed (villi's call).
+- islenska went first, then the data: 2.2.0 works with the 5.0.0 data, but
+  the 5.0.1 data with 2.1.0 or older make `cast_to_*` return adjective forms
+  for compounds ending in `armur`, `stöð` and `lengd`. Existing
+  installations get 5.0.1 with `pip install -U islenska-data`.
+- No dry run was made. The first release run failed at once because GitHub
+  had retired `macos-14`; nothing was published, the runner was changed to
+  `macos-15` and the tag moved. A release run that fails publishes nothing,
+  so it serves as its own dry run.
+- Verified from PyPI in fresh venvs (CPython 3.14): 2.2.0 with 5.0.0, the
+  same after `-U islenska-data`, and a fresh `pip install islenska`, which
+  gets 2.2.0 and 5.0.1.
+- Open: villi suggested dropping the macOS x86_64 wheels (2026-11-28). Not
+  done: pip would then build from source on Intel Macs. To do it, set
+  `CIBW_ARCHS_MACOS: "arm64"` and `"macOS": 1` in the wheel check of
+  `wheels.yml`, and fix the wheel lists in `RELEASING.md`.
 
 ### 2.1.0 (released 2026-10-15)
 
@@ -442,6 +465,12 @@ so each new version needs a wheel of its own: for 3.16t, add `cp316t-*` to
 Case casting of compounds and comparatives, `contains()` and the case
 lookups in line with `lookup()`, and islenska-data 5.0.1 (PR #42); see
 "Status" above.
+
+### 2.3.0 (released 2026-12-07): `lookup_variants`, bin_id of generated entries
+
+`lookup_variants` does not compound a word that is in BÍN, the `-legur`
+template returns the requested forms, and entries from the negation rule
+have bin_id 0 (PR #43); see "Status" above.
 
 ### Possible later step: one wheel for every non-CPython interpreter
 
